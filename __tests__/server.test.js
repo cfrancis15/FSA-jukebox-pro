@@ -7,6 +7,17 @@ import db from "#db/client";
 beforeAll(async () => {
   await db.connect();
   await db.query("BEGIN");
+  await db.query("TRUNCATE playlists_tracks, playlists, users RESTART IDENTITY CASCADE");
+  await db.query(
+    "INSERT INTO users (username, password) VALUES ('otheruser', '$2b$10$dummy') RETURNING id",
+  );
+  const {
+    rows: [{ id: otherUserId }],
+  } = await db.query("SELECT id FROM users WHERE username = 'otheruser'");
+  await db.query(
+    "INSERT INTO playlists (name, description, user_id) VALUES ('Other', 'Other', $1)",
+    [otherUserId],
+  );
 });
 afterAll(async () => {
   await db.query("ROLLBACK");
@@ -125,7 +136,7 @@ describe("Protected routes", () => {
   describe("POST /playlists/:id/tracks", () => {
     it("sends 401 if user is not authenticated", async () => {
       const response = await request(app)
-        .post(newPlaylistUrl)
+        .post(newPlaylistUrl || "/playlists/1/tracks")
         .send({ trackId: 1 });
       expect(response.status).toBe(401);
     });
@@ -140,7 +151,7 @@ describe("Protected routes", () => {
 
     it("adds a track to the playlist", async () => {
       const response = await request(app)
-        .post(newPlaylistUrl)
+        .post(newPlaylistUrl || "/playlists/1/tracks")
         .send({ trackId: 1 })
         .set("Authorization", `Bearer ${token}`);
       expect(response.status).toBe(201);
@@ -149,7 +160,7 @@ describe("Protected routes", () => {
 
   describe("GET /playlists/:id/tracks", () => {
     it("sends 401 if user is not authenticated", async () => {
-      const response = await request(app).get(newPlaylistUrl);
+      const response = await request(app).get(newPlaylistUrl || "/playlists/1/tracks");
       expect(response.status).toBe(401);
     });
 
